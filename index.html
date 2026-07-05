@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#16a34a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Disc Golf">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥏</text></svg>">
+  <link rel="manifest" id="manifest-link">
+  <title>Disc Golf Scorecard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    .screen { display: none; }
+    .screen.active { display: flex; }
+    .stepper-btn { width: 52px; height: 52px; font-size: 24px; font-weight: 700; border-radius: 50%; display: flex; align-items: center; justify-content: center; user-select: none; touch-action: manipulation; }
+    .stepper-val { min-width: 48px; font-size: 24px; font-weight: 700; text-align: center; }
+    .player-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+    .player-name { width: 96px; font-size: 16px; font-weight: 600; flex-shrink: 0; }
+    .toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: #166534; color: white; padding: 12px 24px; border-radius: 12px; font-weight: 600; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 50; }
+    .toast.show { opacity: 1; }
+    @media (min-width: 640px) { .app-container { max-width: 480px; } }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-dvh flex items-start justify-center font-sans antialiased">
+
+  <div class="app-container w-full min-h-dvh bg-white shadow-xl flex flex-col relative">
+
+    <!-- TOAST -->
+    <div id="toast" class="toast"></div>
+
+    <!-- ==================== SCREEN 1: SETUP ==================== -->
+    <div id="screen-setup" class="screen active flex-col p-5 gap-5">
+      <h1 class="text-2xl font-bold text-green-700 text-center pt-2">Disc Golf</h1>
+      <p class="text-gray-500 text-center -mt-4 text-sm">Scorecard</p>
+
+      <div class="flex flex-col gap-4 flex-1">
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Course Name</label>
+          <input id="input-course" type="text" placeholder="e.g. Sunnydale DGC"
+            class="w-full px-4 py-3 text-lg border-2 border-gray-200 rounded-xl focus:border-green-500 focus:outline-none">
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Date</label>
+          <input id="input-date" type="date"
+            class="w-full px-4 py-3 text-lg border-2 border-gray-200 rounded-xl focus:border-green-500 focus:outline-none">
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Players</label>
+          <div class="flex gap-2">
+            <input id="input-player-name" type="text" placeholder="Add a player"
+              class="flex-1 px-4 py-3 text-lg border-2 border-gray-200 rounded-xl focus:border-green-500 focus:outline-none">
+            <button id="btn-add-player"
+              class="px-5 py-3 bg-green-600 text-white text-lg font-bold rounded-xl active:bg-green-700 transition-colors whitespace-nowrap">+ Add</button>
+          </div>
+          <div id="player-list" class="mt-3 flex flex-col gap-2"></div>
+        </div>
+      </div>
+
+      <button id="btn-start-round"
+        class="w-full py-4 text-xl font-bold rounded-2xl bg-green-600 text-white disabled:bg-gray-300 disabled:text-gray-500 active:bg-green-700 transition-colors shadow-lg disabled:shadow-none mt-auto"
+        disabled>Start Round</button>
+    </div>
+
+    <!-- ==================== SCREEN 2: INPUT ==================== -->
+    <div id="screen-input" class="screen flex-col p-5 gap-4">
+      <div class="flex items-center justify-between">
+        <button id="btn-input-setup" class="text-green-700 font-semibold text-sm px-3 py-2 active:text-green-900">&larr; Setup</button>
+        <span class="text-lg font-bold text-gray-800">Hole <span id="hole-number">1</span></span>
+        <button id="btn-input-summary" class="text-green-700 font-semibold text-sm px-3 py-2 active:text-green-900">Summary &rarr;</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto flex flex-col gap-1">
+        <div class="player-row">
+          <span class="player-name text-gray-500">Par</span>
+          <button class="stepper-btn bg-gray-100 text-gray-700 active:bg-gray-300" data-par="decrement">&minus;</button>
+          <span class="stepper-val text-gray-700" id="par-value">3</span>
+          <button class="stepper-btn bg-gray-100 text-gray-700 active:bg-gray-300" data-par="increment">+</button>
+        </div>
+        <hr class="border-gray-100 my-1">
+        <div id="score-rows"></div>
+      </div>
+
+      <div class="flex flex-col gap-2 pt-2">
+        <button id="btn-log-hole"
+          class="w-full py-4 text-xl font-bold rounded-2xl bg-green-600 text-white active:bg-green-700 transition-colors shadow-lg">Log Hole</button>
+      </div>
+    </div>
+
+    <!-- ==================== SCREEN 3: SUMMARY ==================== -->
+    <div id="screen-summary" class="screen flex-col p-5 gap-4">
+      <div class="flex items-center justify-between">
+        <button id="btn-summary-input" class="text-green-700 font-semibold text-sm px-3 py-2 active:text-green-900">&larr; Input</button>
+        <span class="text-lg font-bold text-gray-800">Summary</span>
+        <div class="w-16"></div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto">
+        <div id="summary-course" class="text-sm text-gray-600 mb-3"></div>
+        <div id="summary-table-container" class="overflow-x-auto"></div>
+      </div>
+
+      <div class="flex flex-col gap-2 pt-2">
+        <button id="btn-continue-round"
+          class="w-full py-4 text-lg font-bold rounded-2xl bg-green-600 text-white active:bg-green-700 transition-colors shadow-lg">Continue Round</button>
+        <button id="btn-new-round"
+          class="w-full py-4 text-lg font-bold rounded-2xl bg-gray-200 text-gray-700 active:bg-gray-300 transition-colors">New Round</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // ─── State ───────────────────────────────────────────────────────
+    let players = [];
+    let holes = [];
+    let currentHole = 1;
+
+    // ─── DOM refs ────────────────────────────────────────────────────
+    const $ = id => document.getElementById(id);
+    const screenSetup = $('screen-setup');
+    const screenInput = $('screen-input');
+    const screenSummary = $('screen-summary');
+    const inputCourse = $('input-course');
+    const inputDate = $('input-date');
+    const inputPlayerName = $('input-player-name');
+    const btnAddPlayer = $('btn-add-player');
+    const playerList = $('player-list');
+    const btnStart = $('btn-start-round');
+    const holeNumber = $('hole-number');
+    const parValue = $('par-value');
+    const scoreRows = $('score-rows');
+    const btnLog = $('btn-log-hole');
+    const btnInputSetup = $('btn-input-setup');
+    const btnInputSummary = $('btn-input-summary');
+    const btnSummaryInput = $('btn-summary-input');
+    const btnContinue = $('btn-continue-round');
+    const btnNewRound = $('btn-new-round');
+    const summaryCourse = $('summary-course');
+    const summaryTable = $('summary-table-container');
+    const toast = $('toast');
+
+    // ─── Screen switching ────────────────────────────────────────────
+    function showScreen(name) {
+      [screenSetup, screenInput, screenSummary].forEach(el => el.classList.remove('active'));
+      if (name === 'setup') screenSetup.classList.add('active');
+      if (name === 'input') screenInput.classList.add('active');
+      if (name === 'summary') screenSummary.classList.add('active');
+    }
+
+    // ─── Toast ───────────────────────────────────────────────────────
+    let toastTimer;
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2000);
+    }
+
+    // ─── Setup screen ────────────────────────────────────────────────
+    inputDate.value = new Date().toISOString().split('T')[0];
+
+    function renderPlayerList() {
+      if (players.length === 0) {
+        playerList.innerHTML =
+          '<p class="text-gray-400 text-sm py-2">No players added yet.</p>';
+        btnStart.disabled = true;
+        return;
+      }
+      playerList.innerHTML = players.map((p, i) =>
+        `<div class="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-3">
+          <span class="font-semibold text-gray-800">${escapeHtml(p)}</span>
+          <button class="remove-player text-red-500 font-bold text-lg px-3 py-1 active:text-red-700" data-index="${i}">&times;</button>
+        </div>`
+      ).join('');
+      document.querySelectorAll('.remove-player').forEach(el => {
+        el.addEventListener('click', () => removePlayer(Number(el.dataset.index)));
+      });
+      validateSetup();
+    }
+
+    function escapeHtml(s) {
+      const d = document.createElement('div');
+      d.textContent = s;
+      return d.innerHTML;
+    }
+
+    function addPlayer() {
+      const name = inputPlayerName.value.trim();
+      if (!name) return;
+      players.push(name);
+      inputPlayerName.value = '';
+      inputPlayerName.focus();
+      renderPlayerList();
+    }
+
+    function removePlayer(index) {
+      players.splice(index, 1);
+      renderPlayerList();
+    }
+
+    function validateSetup() {
+      const course = inputCourse.value.trim();
+      btnStart.disabled = !(course && players.length > 0);
+    }
+
+    inputCourse.addEventListener('input', validateSetup);
+    inputPlayerName.addEventListener('keydown', e => { if (e.key === 'Enter') addPlayer(); });
+    btnAddPlayer.addEventListener('click', addPlayer);
+
+    // ─── Start Round ─────────────────────────────────────────────────
+    function startRound() {
+      const course = inputCourse.value.trim();
+      const date = inputDate.value;
+      if (!course || players.length === 0) return;
+
+      holes = [];
+      currentHole = 1;
+
+      renderInputScreen();
+      showScreen('input');
+    }
+
+    btnStart.addEventListener('click', startRound);
+
+    // ─── Input screen ────────────────────────────────────────────────
+    function renderInputScreen() {
+      holeNumber.textContent = currentHole;
+
+      if (players.length === 0) return;
+
+      // Build score rows
+      scoreRows.innerHTML = players.map((name, i) =>
+        `<div class="player-row">
+          <span class="player-name">${escapeHtml(name)}</span>
+          <button class="stepper-btn bg-green-50 text-green-700 active:bg-green-200" data-player="${i}" data-dir="-1">&minus;</button>
+          <span class="score-val stepper-val text-green-700" data-player="${i}">3</span>
+          <button class="stepper-btn bg-green-50 text-green-700 active:bg-green-200" data-player="${i}" data-dir="1">+</button>
+        </div>`
+      ).join('');
+
+      // Attach stepper events for player scores
+      scoreRows.querySelectorAll('.stepper-btn').forEach(el => {
+        el.addEventListener('click', () => {
+          const playerIdx = Number(el.dataset.player);
+          const dir = Number(el.dataset.dir);
+          const valEl = scoreRows.querySelector(`.score-val[data-player="${playerIdx}"]`);
+          let val = Number(valEl.textContent) + dir;
+          if (val < 1) val = 1;
+          if (val > 99) val = 99;
+          valEl.textContent = val;
+        });
+      });
+
+      // Par stepper
+      parValue.textContent = '3';
+    }
+
+    // Par stepper events (delegated via inline, but we re-attach each render)
+    document.addEventListener('click', e => {
+      const btn = e.target.closest('[data-par]');
+      if (!btn) return;
+      let val = Number(parValue.textContent);
+      val += btn.dataset.par === 'increment' ? 1 : -1;
+      if (val < 1) val = 1;
+      if (val > 99) val = 99;
+      parValue.textContent = val;
+    });
+
+    // ─── Log Hole ────────────────────────────────────────────────────
+    function logHole() {
+      const par = Number(parValue.textContent);
+      const scores = [];
+      for (let i = 0; i < players.length; i++) {
+        const el = scoreRows.querySelector(`.score-val[data-player="${i}"]`);
+        scores.push(Number(el.textContent));
+      }
+
+      holes.push({ par, scores, hole: currentHole });
+      currentHole++;
+
+      showToast('Hole ' + (currentHole - 1) + ' logged!');
+      renderInputScreen();
+    }
+
+    btnLog.addEventListener('click', logHole);
+
+    // ─── Navigation: Input ⇄ Setup, Input → Summary ─────────────────
+    btnInputSetup.addEventListener('click', () => showScreen('setup'));
+    btnInputSummary.addEventListener('click', () => {
+      renderSummary();
+      showScreen('summary');
+    });
+    btnSummaryInput.addEventListener('click', () => showScreen('input'));
+
+    // ─── Summary screen ──────────────────────────────────────────────
+    function renderSummary() {
+      const course = inputCourse.value.trim() || 'Unknown Course';
+      const date = inputDate.value || 'No date';
+      summaryCourse.textContent = course + ' \u2022 ' + date + ' \u2022 ' + holes.length + ' hole(s)';
+
+      if (holes.length === 0) {
+        summaryTable.innerHTML = '<p class="text-gray-400 text-center py-8">No holes logged yet.</p>';
+        return;
+      }
+
+      const totals = new Array(players.length).fill(0);
+      const totalPars = holes.reduce((sum, h) => sum + h.par, 0);
+      holes.forEach(h => h.scores.forEach((s, i) => { totals[i] += s; }));
+
+      let html = '<table class="w-full text-sm border-collapse">';
+
+      html += '<thead><tr class="border-b-2 border-gray-300">';
+      html += '<th class="text-left py-2 px-2 font-bold text-gray-600">Hole</th>';
+      html += '<th class="text-center py-2 px-2 font-bold text-gray-600">Par</th>';
+      players.forEach(p => { html += '<th class="text-center py-2 px-2 font-bold text-gray-600">' + escapeHtml(p) + '</th>'; });
+      html += '</tr></thead><tbody>';
+
+      holes.forEach(h => {
+        html += '<tr class="border-b border-gray-100">';
+        html += '<td class="py-2 px-2 font-semibold">' + h.hole + '</td>';
+        html += '<td class="text-center py-2 px-2 text-gray-500">' + h.par + '</td>';
+        h.scores.forEach(s => { html += '<td class="text-center py-2 px-2 font-semibold">' + s + '</td>'; });
+        html += '</tr>';
+      });
+
+      html += '<tr class="border-t-2 border-gray-300 font-bold text-green-700">';
+      html += '<td class="py-3 px-2">Total</td>';
+      html += '<td class="text-center py-3 px-2 text-gray-500">' + totalPars + '</td>';
+      totals.forEach(t => { html += '<td class="text-center py-3 px-2 text-lg">' + t + '</td>'; });
+      html += '</tr>';
+
+      html += '<tr class="text-xs border-t border-gray-100">';
+      html += '<td class="py-2 px-2 font-semibold text-gray-500">&plusmn; Par</td>';
+      html += '<td></td>';
+      totals.forEach(t => {
+        const diff = t - totalPars;
+        let label, cls;
+        if (diff === 0) { label = 'E'; cls = 'text-gray-500'; }
+        else if (diff > 0) { label = '+' + diff; cls = 'text-red-500'; }
+        else { label = String(diff); cls = 'text-green-600'; }
+        html += '<td class="text-center py-2 px-2 font-bold ' + cls + '">' + label + '</td>';
+      });
+      html += '</tr>';
+
+      html += '</tbody></table>';
+      summaryTable.innerHTML = html;
+    }
+
+    // ─── Navigation: Summary → Input / New Round ────────────────────
+    btnContinue.addEventListener('click', () => showScreen('input'));
+    btnNewRound.addEventListener('click', () => {
+      players = [];
+      holes = [];
+      currentHole = 1;
+      inputCourse.value = '';
+      inputPlayerName.value = '';
+      inputDate.value = new Date().toISOString().split('T')[0];
+      renderPlayerList();
+      validateSetup();
+      showScreen('setup');
+    });
+
+    // ─── PWA manifest ────────────────────────────────────────────────
+    (function injectManifest() {
+      const manifest = {
+        name: 'Disc Golf Scorecard',
+        short_name: 'DiscGolf',
+        start_url: '.',
+        display: 'standalone',
+        background_color: '#ffffff',
+        theme_color: '#16a34a',
+        icons: [{
+          src: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🥏</text></svg>',
+          sizes: 'any',
+          type: 'image/svg+xml'
+        }]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+      $('manifest-link').href = URL.createObjectURL(blob);
+    })();
+
+    // ─── Init ────────────────────────────────────────────────────────
+    renderPlayerList();
+  </script>
+
+</body>
+</html>
